@@ -76,7 +76,9 @@ export async function submitEntry(formData: FormData): Promise<SubmitResult> {
   const ip = getClientIp(await headers());
   const token = formData.get('turnstileToken');
   if (
-    !(await verifyTurnstile(typeof token === 'string' ? token : null, env.turnstileSecretKey, ip))
+    !(await verifyTurnstile(typeof token === 'string' ? token : null, env.turnstileSecretKey, ip, {
+      expectedHostname: new URL(env.siteUrl).hostname,
+    }))
   ) {
     return fail('We could not verify you are human. Please try again.');
   }

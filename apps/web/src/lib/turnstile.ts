@@ -9,15 +9,25 @@ const TIMEOUT_MS = 5000;
  */
 export const TURNSTILE_TEST_SECRET = '1x0000000000000000000000000000000AA';
 
-/** Checks a Turnstile token server-side. Returns false for a missing, invalid or failed check. */
+export interface VerifyTurnstileOptions {
+  /** Expected hostname returned by Cloudflare's siteverify response. */
+  expectedHostname?: string;
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * Checks a Turnstile token server-side. Returns false for a missing, invalid, mismatched-hostname
+ * or failed check.
+ */
 export async function verifyTurnstile(
   token: string | null,
   secret: string,
   ip: string | null,
-  fetchImpl: typeof fetch = fetch,
+  options: VerifyTurnstileOptions = {},
 ): Promise<boolean> {
   if (secret === TURNSTILE_TEST_SECRET) return true;
   if (!token) return false;
+  const { expectedHostname, fetchImpl = fetch } = options;
   const body = new URLSearchParams({ secret, response: token });
   if (ip) body.set('remoteip', ip);
   try {
@@ -27,8 +37,13 @@ export async function verifyTurnstile(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) return false;
-    const result: { success?: boolean } = await response.json();
-    return result.success === true;
+    const result: { success?: boolean; hostname?: unknown } = await response.json();
+    if (result.success !== true) return false;
+    if (expectedHostname !== undefined) {
+      if (typeof result.hostname !== 'string') return false;
+      if (result.hostname.toLowerCase() !== expectedHostname.toLowerCase()) return false;
+    }
+    return true;
   } catch {
     return false;
   }

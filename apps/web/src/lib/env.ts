@@ -30,6 +30,16 @@ const publicEnvSchema = z.object({
 /** Cloudflare's documented Turnstile test keys (1x = always pass, 2x = always fail, 3x = challenge). */
 const TURNSTILE_TEST_KEY = /^[123]x0{4}/;
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function isLoopbackHost(siteUrl: string): boolean {
+  try {
+    return LOOPBACK_HOSTS.has(new URL(siteUrl).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 const serverEnvSchema = z
   .object({
     NEXT_PUBLIC_SUPABASE_URL: z.url(),
@@ -47,12 +57,18 @@ const serverEnvSchema = z
     EMAIL_SMTP_URL: z.string().min(1).default('smtp://127.0.0.1:54325'),
     /** Set by Vercel; `production` only on the live deployment. */
     VERCEL_ENV: z.string().optional(),
+    NODE_ENV: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     if (env.EMAIL_TRANSPORT === 'resend' && !env.RESEND_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'Required for resend' });
     }
-    if (env.VERCEL_ENV === 'production') {
+    const isProduction =
+      env.VERCEL_ENV === 'production' ||
+      (env.NODE_ENV === 'production' &&
+        env.VERCEL_ENV !== 'preview' &&
+        !isLoopbackHost(env.SITE_URL));
+    if (isProduction) {
       const forbidden = (path: string, message: string) =>
         ctx.addIssue({ code: 'custom', path: [path], message });
       if (TURNSTILE_TEST_KEY.test(env.TURNSTILE_SECRET_KEY)) {

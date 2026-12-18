@@ -131,11 +131,73 @@ describe('parseServerEnv', () => {
       const env = parseServerEnv({
         ...live,
         VERCEL_ENV: 'preview',
+        NODE_ENV: 'production',
+        SITE_URL: 'https://aaronisms-preview.vercel.app',
         TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
         EMAIL_TRANSPORT: 'smtp',
       });
       expect(env.email.transport).toBe('smtp');
+    });
+  });
+
+  describe('on a non-Vercel production deployment', () => {
+    const nonVercelProd = {
+      ...base,
+      SITE_URL: 'https://www.aaronisms.net',
+      RESEND_API_KEY: 're_123',
+      TURNSTILE_SECRET_KEY: '0x4AAAAAAAreal',
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '0x4AAAAAAAreal',
+      NODE_ENV: 'production',
+    };
+
+    it('accepts real Turnstile keys and Resend', () => {
+      expect(parseServerEnv(nonVercelProd).email.transport).toBe('resend');
+    });
+
+    it('rejects Turnstile test keys and SMTP when SITE_URL is public', () => {
+      expect(() =>
+        parseServerEnv({
+          ...nonVercelProd,
+          TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+        }),
+      ).toThrow(/TURNSTILE_SECRET_KEY: .*test secret/);
+      expect(() =>
+        parseServerEnv({
+          ...nonVercelProd,
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+        }),
+      ).toThrow(/NEXT_PUBLIC_TURNSTILE_SITE_KEY: .*test key/);
+      expect(() => parseServerEnv({ ...nonVercelProd, EMAIL_TRANSPORT: 'smtp' })).toThrow(
+        /EMAIL_TRANSPORT: smtp is for local testing/,
+      );
+    });
+
+    it('allows test keys and SMTP on loopback hosts for local E2E and Lighthouse builds', () => {
+      for (const siteUrl of [
+        'http://localhost:3000',
+        'http://127.0.0.1:3000',
+        'http://[::1]:3000',
+      ]) {
+        const env = parseServerEnv({
+          ...nonVercelProd,
+          SITE_URL: siteUrl,
+          TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+          EMAIL_TRANSPORT: 'smtp',
+        });
+        expect(env.email.transport).toBe('smtp');
+      }
+    });
+
+    it('does not treat a host that only starts with localhost as loopback', () => {
+      expect(() =>
+        parseServerEnv({
+          ...nonVercelProd,
+          SITE_URL: 'https://localhost.example.com',
+          TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+        }),
+      ).toThrow(/TURNSTILE_SECRET_KEY: .*test secret/);
     });
   });
 });
