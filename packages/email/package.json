@@ -19,7 +19,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "catalog:",
     "eslint": "catalog:",
-    "react-email": "^6.11.3",
+    "react-email": "^6.11.21",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

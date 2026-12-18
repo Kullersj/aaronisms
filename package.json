@@ -24,7 +24,7 @@
   "devDependencies": {
     "@aaronisms/config": "workspace:*",
     "@changesets/cli": "^3.0.3",
-    "@lhci/cli": "^0.15.1",
+    "@lhci/cli": "^0.18.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
     "prettier": "catalog:",

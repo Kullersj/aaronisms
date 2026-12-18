@@ -20,19 +20,27 @@ catalog:
   prettier: 3.9.10
   react: 19.3.1
   react-dom: 19.3.1
-  sharp: 0.35.5
+  sharp: 0.35.6
   sonner: ^2.0.8
   tailwind-merge: 3.7.0
   tailwindcss: 4.3.3
   typescript: ~5.9.3
-  vitest: 5.0.5
+  vitest: 5.1.2
   zod: 4.6.7
 
 onlyBuiltDependencies:
   - esbuild
   - unrs-resolver
 
-# Patched transitive versions for advisories in dev tooling and an unused peer.
+# Patched transitive versions for advisories in workspace and dev tooling.
 overrides:
+  body-parser@^1.20.0: ^1.20.9
+  cross-spawn@^7.0.0: ^7.1.2
+  engine.io@^6.0.0: ^6.6.13
   fast-uri: ^3.1.9
   handlebars: ^4.7.10
+  semver@^6.0.0: ^6.3.2
+  semver@^7.0.0: ^7.8.6
+  vite: ^8.3.7
+  ws@^8.0.0: ^8.23.3
+  zod@^4.0.0: ^4.6.7
