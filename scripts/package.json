@@ -16,7 +16,7 @@
     "@aaronisms/db": "workspace:*",
     "@supabase/supabase-js": "^2.118.0",
     "csv-parse": "^7.0.3",
-    "node-html-parser": "^9.0.5",
+    "node-html-parser": "^9.0.22",
     "zod": "catalog:"
   },
   "devDependencies": {
