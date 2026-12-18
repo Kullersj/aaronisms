@@ -34,6 +34,7 @@ for (const path of PAGES) {
 test('moderation pages are not indexable and send no referrer', async ({ page }) => {
   const response = await page.goto(`/moderate/${'A'.repeat(43)}`);
   expect(response?.headers()['x-robots-tag']).toMatch(NOINDEX);
+  expect(response?.headers()['referrer-policy']).toBe('no-referrer');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', NOINDEX);
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer');
 });

@@ -1,8 +1,7 @@
 import type { NextConfig } from 'next';
+import { buildSecurityHeaders, LOCAL_SUPABASE_URL } from './src/lib/security-headers';
 
 type RemotePattern = NonNullable<NonNullable<NextConfig['images']>['remotePatterns']>[number];
-
-const LOCAL_SUPABASE_URL = 'http://127.0.0.1:54321';
 
 /**
  * Storage images are served from Supabase, so `next/image` must allow that host. Read at build
@@ -45,17 +44,7 @@ const nextConfig: NextConfig = {
     dangerouslyAllowLocalIP: usesLocalSupabase,
   },
   async headers() {
-    return [
-      {
-        source: '/:path*',
-        headers: [
-          {
-            key: 'X-Robots-Tag',
-            value: 'noindex, nofollow, noarchive, nosnippet, noimageindex',
-          },
-        ],
-      },
-    ];
+    return buildSecurityHeaders();
   },
   async redirects() {
     return [
