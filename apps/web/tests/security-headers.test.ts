@@ -129,9 +129,7 @@ describe('buildSecurityHeaders', () => {
     expect(globalHeaders['X-Frame-Options']).toBe('DENY');
     expect(globalHeaders['X-Content-Type-Options']).toBe('nosniff');
     expect(globalHeaders['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
-    expect(globalHeaders['Permissions-Policy']).toBe(
-      'camera=(), microphone=(), geolocation=(), browsing-topics=()',
-    );
+    expect(globalHeaders['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=()');
     expect(globalHeaders['Content-Security-Policy']).toContain("frame-ancestors 'none'");
     expect(globalHeaders['Content-Security-Policy']).toContain('https://demo-project.supabase.co');
   });

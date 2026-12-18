@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+// Zod v4 probes `new Function()` for JIT compilation in browsers, which triggers a CSP
+// `script-src` eval violation (and drops Lighthouse Best Practices) under a strict CSP without
+// `'unsafe-eval'`. Disable JIT in browser environments before schemas are constructed.
+if ('document' in globalThis) {
+  z.config({ jitless: true });
+}
+
 export const entryStatusSchema = z.enum(['pending', 'published', 'rejected', 'deleted']);
 export const entryEraSchema = z.enum(['modern', 'college']);
 export const lineKindSchema = z.enum(['line', 'stage', 'context']);

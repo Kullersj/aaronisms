@@ -1,4 +1,5 @@
 ---
+'@aaronisms/db': patch
 '@aaronisms/web': patch
 ---
 
