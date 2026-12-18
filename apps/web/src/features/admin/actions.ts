@@ -11,7 +11,7 @@ import { resolveSpeakerIds } from '@/features/submissions/speakers';
 import { isMagicLinkSession, requireAdmin } from '@/lib/auth';
 import { getServerEnv } from '@/lib/env';
 import { field, jsonField, noteField } from '@/lib/form';
-import { checkRateLimit, getClientIp, RATE_LIMITS } from '@/lib/rate-limit';
+import { checkRateLimit, getClientIp, RATE_LIMITS, type RateLimitPolicy } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { movePhoto, removePhoto, storePhoto } from '@/lib/supabase/photos';
 import { createSessionClient } from '@/lib/supabase/session';
@@ -26,6 +26,13 @@ const STALE_MESSAGE = 'This entry was changed by someone else; reload and try ag
 const MAGIC_LINK_SENT_MESSAGE =
   'If that address can sign in, a link is on its way. Check your email.';
 const MIN_LOGIN_DURATION_MS = 300;
+const AUTH_CONFIRM_RATE_LIMIT: RateLimitPolicy = {
+  name: 'auth-confirm',
+  limit: 20,
+  windowSeconds: 10 * 60,
+};
+const MAX_TOKEN_HASH_LENGTH = 256;
+const TOKEN_HASH_PATTERN = /^[\x21-\x7e]+$/;
 
 /**
  * Emails a magic link, but only to a moderator (an address in MODERATOR_EMAILS). After the
@@ -79,17 +86,27 @@ export async function requestMagicLink(
  * moderator may stay signed in; anyone else is signed straight back out.
  */
 export async function confirmSignIn(formData: FormData): Promise<void> {
+  if (!(await checkRateLimit(AUTH_CONFIRM_RATE_LIMIT, getClientIp(await headers())))) {
+    return redirect('/admin/login?error=link');
+  }
   const tokenHash = field(formData, 'token_hash');
   const type = field(formData, 'type');
-  if (!tokenHash || (type !== 'email' && type !== 'magiclink')) redirect('/admin/login?error=link');
+  if (
+    !tokenHash ||
+    tokenHash.length > MAX_TOKEN_HASH_LENGTH ||
+    !TOKEN_HASH_PATTERN.test(tokenHash) ||
+    (type !== 'email' && type !== 'magiclink')
+  ) {
+    return redirect('/admin/login?error=link');
+  }
 
   const supabase = await createSessionClient();
   const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-  if (error || !data.user) redirect('/admin/login?error=link');
+  if (error || !data.user) return redirect('/admin/login?error=link');
 
   if (!getServerEnv().isModerator(data.user.email ?? '') || !(await isMagicLinkSession(supabase))) {
     await supabase.auth.signOut({ scope: 'local' });
-    redirect('/admin/login?error=forbidden');
+    return redirect('/admin/login?error=forbidden');
   }
   redirect('/admin');
 }
@@ -109,7 +126,9 @@ function queueUrl(outcome: DecisionOutcome): string {
 
 export async function approveEntryAsAdmin(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
-  const outcome = await decideAsAdmin(field(formData, 'entryId'), admin.email, {
+  const entryId = field(formData, 'entryId');
+  if (!z.uuid().safeParse(entryId).success) return redirect(queueUrl('invalid'));
+  const outcome = await decideAsAdmin(entryId, admin.email, {
     kind: 'approve',
   });
   redirect(queueUrl(outcome));
@@ -117,8 +136,10 @@ export async function approveEntryAsAdmin(formData: FormData): Promise<void> {
 
 export async function rejectEntryAsAdmin(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
+  const entryId = field(formData, 'entryId');
+  if (!z.uuid().safeParse(entryId).success) return redirect(queueUrl('invalid'));
   const note = noteField(formData);
-  const outcome = await decideAsAdmin(field(formData, 'entryId'), admin.email, {
+  const outcome = await decideAsAdmin(entryId, admin.email, {
     kind: 'reject',
     note: note || undefined,
   });
@@ -131,6 +152,9 @@ export async function rejectEntryAsAdmin(formData: FormData): Promise<void> {
  */
 export async function saveEntry(entryId: string, formData: FormData): Promise<SaveResult> {
   const admin = await requireAdmin();
+  if (!z.uuid().safeParse(entryId).success) {
+    return { ok: false, message: 'That entry no longer exists.' };
+  }
   const parsed = adminEntrySchema.safeParse(jsonField(formData));
   if (!parsed.success) return { ok: false, message: 'Please check the form and try again.' };
   const { edit, status, expectedStatus, imageAlt, submittedBy, removeImage, intent } = parsed.data;
@@ -152,35 +176,35 @@ export async function saveEntry(entryId: string, formData: FormData): Promise<Sa
     if (!uploaded) return { ok: false, message: 'That file is not a supported image.' };
     imagePath = uploaded;
   }
-  // Puts the photo and submitter columns back and drops the new file; used when the save fails
-  // after them.
-  const undoImage = async () => {
-    await client
-      .from('entries')
-      .update({
-        image_path: current.imagePath,
-        image_alt: current.imageAlt,
-        submitted_by: current.submittedBy,
-      })
-      .eq('id', entryId);
-    await removePhoto(uploaded);
-  };
-  const imageUpdate = await client
-    .from('entries')
-    .update({
-      image_path: imagePath,
-      image_alt: imageAlt || null,
-      submitted_by: submittedBy || null,
-    })
-    .eq('id', entryId);
-  if (imageUpdate.error) {
-    await removePhoto(uploaded);
-    throw new Error(`Could not save the photo: ${imageUpdate.error.message}`);
-  }
 
   let photoMove: 'public' | 'private' | null = null;
-  try {
-    if (current.status === 'pending' && intent === 'approve') {
+  if (current.status === 'pending' && intent === 'approve') {
+    // Puts the photo and submitter columns back and drops the new file; used when approve fails
+    // after updating them.
+    const undoImage = async () => {
+      await client
+        .from('entries')
+        .update({
+          image_path: current.imagePath,
+          image_alt: current.imageAlt,
+          submitted_by: current.submittedBy,
+        })
+        .eq('id', entryId);
+      await removePhoto(uploaded);
+    };
+    const imageUpdate = await client
+      .from('entries')
+      .update({
+        image_path: imagePath,
+        image_alt: imageAlt || null,
+        submitted_by: submittedBy || null,
+      })
+      .eq('id', entryId);
+    if (imageUpdate.error) {
+      await removePhoto(uploaded);
+      throw new Error(`Could not save the photo: ${imageUpdate.error.message}`);
+    }
+    try {
       const outcome = await decideAsAdmin(entryId, admin.email, { kind: 'approve' }, edit);
       if (outcome !== 'decided') {
         await undoImage();
@@ -189,31 +213,46 @@ export async function saveEntry(entryId: string, formData: FormData): Promise<Sa
           message: 'Someone else already decided this entry, so nothing was saved.',
         };
       }
-    } else {
+    } catch (error) {
+      await undoImage();
+      throw error;
+    }
+  } else {
+    let outcome: string | null;
+    try {
       const speakerIds = await resolveSpeakerIds(client, edit.lines);
-      const { error } = await client.rpc('apply_entry_edits', {
+      const { data, error } = await client.rpc('save_entry_as_admin', {
         p_entry_id: entryId,
-        p_said_on: edit.saidOn ?? undefined,
+        p_expected_status: expectedStatus,
+        p_admin_email: admin.email,
+        p_status: status,
+        p_image_path: imagePath ?? '',
+        p_image_alt: imageAlt,
+        p_submitted_by: submittedBy,
         p_lines: buildLinePayload(edit, speakerIds),
+        p_said_on: edit.saidOn ?? undefined,
       });
       if (error) throw new Error(`Could not save the entry: ${error.message}`);
-      if (current.status !== 'pending' && status !== expectedStatus) {
-        const { error: statusError } = await client
-          .from('entries')
-          .update({
-            status,
-            reviewed_by_email: admin.email,
-            published_at:
-              status === 'published' ? (current.publishedAt ?? new Date().toISOString()) : null,
-          })
-          .eq('id', entryId);
-        if (statusError) throw new Error(`Could not change the status: ${statusError.message}`);
-        photoMove = status === 'published' ? 'public' : 'private';
-      }
+      outcome = data;
+    } catch (error) {
+      await removePhoto(uploaded);
+      throw error;
     }
-  } catch (error) {
-    await undoImage();
-    throw error;
+    if (outcome === 'stale') {
+      await removePhoto(uploaded);
+      return { ok: false, message: STALE_MESSAGE };
+    }
+    if (outcome === 'not_found') {
+      await removePhoto(uploaded);
+      return { ok: false, message: 'That entry no longer exists.' };
+    }
+    if (outcome !== 'saved') {
+      await removePhoto(uploaded);
+      throw new Error(`Unexpected save outcome: ${String(outcome)}`);
+    }
+    if (current.status !== 'pending' && status !== expectedStatus) {
+      photoMove = status === 'published' ? 'public' : 'private';
+    }
   }
   // The entry is saved; now delete a replaced or removed photo, and put the photo where the new
   // status wants it (public only while published). Neither can fail the save, so they only log.

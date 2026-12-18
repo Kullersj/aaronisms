@@ -193,6 +193,9 @@ isOneToOne: false
 "replace_entry_content":
 { Args: { "p_entry_id": string,"p_lines": Json,"p_said_on": string }; Returns: undefined
                            },
+"save_entry_as_admin":
+{ Args: { "p_admin_email": string,"p_entry_id": string,"p_expected_status": Database["public"]['Enums']["entry_status"],"p_image_alt": string,"p_image_path": string,"p_lines": Json,"p_said_on"?: string,"p_status": Database["public"]['Enums']["entry_status"],"p_submitted_by": string }; Returns: string
+                           },
 "search_entries":
 { Args: { "q": string }; Returns: {
               "era": Database["public"]['Enums']["entry_era"],"id": string,"image_alt": string,"image_path": string,"published_at": string,"rank": number,"said_on": string,"slug": string
@@ -200,7 +203,7 @@ isOneToOne: false
                            },
 "speaker_points":
 { Args: Record<PropertyKey, never>; Returns: {
-              "entry_count": number,"line_count": number,"points": number,"speaker_id": string,"submitted_count": number
+              "points": number,"speaker_id": string
             }[]
                            }
           }

@@ -77,6 +77,7 @@ export async function decideWithToken(
   const admin = createAdminClient();
   const tokenHash = hashToken(token);
   const allowed = getServerEnv().moderatorEmails;
+  const editArgs = await editArguments(edit);
   let staged: StagedPhoto | null = null;
   if (decision.kind === 'approve') {
     const state = await admin.rpc('moderation_token_state', {
@@ -86,16 +87,20 @@ export async function decideWithToken(
     if (state.error) throw new Error(`Could not check the link: ${state.error.message}`);
     staged = state.data.outcome === 'open' ? await stagePhoto(state.data.entry_id) : null;
   }
-  const { data, error } = await admin.rpc('decide_entry', {
-    p_token_hash: tokenHash,
-    p_allowed_emails: allowed,
-    p_decision: decision.kind,
-    p_note: decision.kind === 'reject' ? decision.note : undefined,
-    ...(await editArguments(edit)),
-  });
-  if (error) {
+  let data: { outcome: string | null };
+  try {
+    const result = await admin.rpc('decide_entry', {
+      p_token_hash: tokenHash,
+      p_allowed_emails: allowed,
+      p_decision: decision.kind,
+      p_note: decision.kind === 'reject' ? decision.note : undefined,
+      ...editArgs,
+    });
+    if (result.error) throw new Error(`Could not record the decision: ${result.error.message}`);
+    data = result.data;
+  } catch (error) {
     await finishPhoto(staged, null);
-    throw new Error(`Could not record the decision: ${error.message}`);
+    throw error;
   }
   await finishPhoto(staged, data.outcome);
   return toOutcome(data.outcome);
@@ -108,17 +113,22 @@ export async function decideAsAdmin(
   decision: Decision,
   edit?: EntryEdit,
 ): Promise<DecisionOutcome> {
+  const editArgs = await editArguments(edit);
   const staged = decision.kind === 'approve' ? await stagePhoto(entryId) : null;
-  const { data, error } = await createAdminClient().rpc('decide_entry_as_admin', {
-    p_entry_id: entryId,
-    p_admin_email: adminEmail,
-    p_decision: decision.kind,
-    p_note: decision.kind === 'reject' ? decision.note : undefined,
-    ...(await editArguments(edit)),
-  });
-  if (error) {
+  let data: { outcome: string | null };
+  try {
+    const result = await createAdminClient().rpc('decide_entry_as_admin', {
+      p_entry_id: entryId,
+      p_admin_email: adminEmail,
+      p_decision: decision.kind,
+      p_note: decision.kind === 'reject' ? decision.note : undefined,
+      ...editArgs,
+    });
+    if (result.error) throw new Error(`Could not record the decision: ${result.error.message}`);
+    data = result.data;
+  } catch (error) {
     await finishPhoto(staged, null);
-    throw new Error(`Could not record the decision: ${error.message}`);
+    throw error;
   }
   await finishPhoto(staged, data.outcome);
   return toOutcome(data.outcome);
