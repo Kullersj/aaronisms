@@ -4,6 +4,7 @@ import {
   checkRateLimit,
   getClientIp,
   ipBucket,
+  RATE_LIMITS,
   rateLimitBucket,
   type RateLimitPolicy,
 } from '@/lib/rate-limit';
@@ -62,6 +63,30 @@ describe('ipBucket', () => {
   it('expands :: at the start and an embedded IPv4 tail', () => {
     expect(ipBucket('::1')).toBe('0000:0000:0000:0000::/64');
     expect(ipBucket('::ffff:203.0.113.5')).toBe('0000:0000:0000:0000::/64');
+  });
+});
+
+describe('RATE_LIMITS', () => {
+  it('defines authConfirm and submitAttempt policies with distinct bucket names', () => {
+    expect(RATE_LIMITS.authConfirm).toEqual({
+      name: 'auth-confirm',
+      limit: 20,
+      windowSeconds: 10 * 60,
+    });
+    expect(RATE_LIMITS.submitAttempt).toEqual({
+      name: 'submit-attempt',
+      limit: 30,
+      windowSeconds: 10 * 60,
+    });
+    expect(rateLimitBucket(RATE_LIMITS.authConfirm, '203.0.113.5')).toBe(
+      'auth-confirm:203.0.113.5',
+    );
+    expect(rateLimitBucket(RATE_LIMITS.submitAttempt, '203.0.113.5')).toBe(
+      'submit-attempt:203.0.113.5',
+    );
+
+    const names = Object.values(RATE_LIMITS).map((policy) => policy.name);
+    expect(new Set(names).size).toBe(names.length);
   });
 });
 

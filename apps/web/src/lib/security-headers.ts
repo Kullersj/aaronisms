@@ -2,6 +2,8 @@ export const LOCAL_SUPABASE_URL = 'http://127.0.0.1:54321';
 
 export const ROBOTS_HEADER_VALUE = 'noindex, nofollow, noarchive, nosnippet, noimageindex';
 
+export const HSTS_HEADER_VALUE = 'max-age=63072000; includeSubDomains';
+
 export type SecurityHeader = {
   key: string;
   value: string;
@@ -102,6 +104,8 @@ export function buildContentSecurityPolicy(options: SecurityHeaderOptions = {}):
  * HTML `<meta name="referrer">` is parsed.
  */
 export function buildSecurityHeaders(options: SecurityHeaderOptions = {}): HeaderRule[] {
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === 'production';
+
   return [
     {
       source: '/:path*',
@@ -114,6 +118,7 @@ export function buildSecurityHeaders(options: SecurityHeaderOptions = {}): Heade
           key: 'Permissions-Policy',
           value: 'camera=(), microphone=(), geolocation=()',
         },
+        ...(isProduction ? [{ key: 'Strict-Transport-Security', value: HSTS_HEADER_VALUE }] : []),
         { key: 'Content-Security-Policy', value: buildContentSecurityPolicy(options) },
       ],
     },
