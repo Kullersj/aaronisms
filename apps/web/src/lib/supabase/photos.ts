@@ -1,5 +1,6 @@
 import 'server-only';
 import sharp from 'sharp';
+import { MAX_IMAGE_BYTES } from '@aaronisms/db/schemas';
 import { imageExtension, sniffImageType } from '@/features/submissions/image';
 import { TOKEN_TTL_DAYS } from '@/features/moderation/tokens';
 import { createAdminClient } from './admin';
@@ -9,6 +10,8 @@ import { getImageUrl, imageBucket, isPrivateImage, PRIVATE_PREFIX } from './stor
 const MAX_SIDE = 2400;
 /** Refuses images that declare more pixels than this, so a small file cannot expand into gigabytes. */
 const MAX_INPUT_PIXELS = 64_000_000;
+/** Caps animated GIF frame counts so a tiny file cannot exhaust CPU or memory during re-encoding. */
+const MAX_GIF_PAGES = 200;
 
 /** Signed URL lifetime for the moderation email: as long as its links work. */
 export const EMAIL_PHOTO_SECONDS = TOKEN_TTL_DAYS * 24 * 60 * 60;
@@ -16,22 +19,41 @@ export const EMAIL_PHOTO_SECONDS = TOKEN_TTL_DAYS * 24 * 60 * 60;
 export const PAGE_PHOTO_SECONDS = 60 * 60;
 
 /**
- * Re-encodes an upload: applies the EXIF orientation, drops all metadata (GPS, device, time) and
- * scales it to at most MAX_SIDE. GIFs are kept as they are, because re-encoding would cost their
- * animation or palette and they do not carry camera metadata; they are still checked to decode.
- * Returns null when the bytes are not a supported, decodable image.
+ * Re-encodes an upload: applies the EXIF orientation, drops all metadata (EXIF, XMP, comments and
+ * trailing polyglot bytes) and scales it to at most MAX_SIDE per frame. Animated GIFs and WebPs
+ * keep their frames, with GIFs capped at MAX_GIF_PAGES frames.
+ * Returns null when the bytes exceed MAX_IMAGE_BYTES or are not a supported, decodable image.
  */
 async function cleanImage(bytes: Uint8Array) {
+  if (bytes.byteLength > MAX_IMAGE_BYTES) return null;
   const type = sniffImageType(bytes);
   if (!type) return null;
   try {
     const input = sharp(bytes, {
       limitInputPixels: MAX_INPUT_PIXELS,
-      animated: type === 'image/webp',
+      animated: type === 'image/webp' || type === 'image/gif',
     });
     if (type === 'image/gif') {
-      await input.metadata();
-      return { bytes, type };
+      const meta = await input.metadata();
+      const frameHeight = meta.pageHeight ?? meta.height;
+      if (
+        meta.format !== 'gif' ||
+        !meta.width ||
+        !frameHeight ||
+        (meta.pages ?? 1) > MAX_GIF_PAGES
+      ) {
+        return null;
+      }
+      const pipeline =
+        meta.width > MAX_SIDE || frameHeight > MAX_SIDE
+          ? input.resize({
+              width: MAX_SIDE,
+              height: MAX_SIDE,
+              fit: 'inside',
+              withoutEnlargement: true,
+            })
+          : input;
+      return { bytes: await pipeline.gif().toBuffer(), type };
     }
     const resized = input.rotate().resize({
       width: MAX_SIDE,
@@ -53,12 +75,13 @@ async function cleanImage(bytes: Uint8Array) {
 
 /**
  * Cleans and stores a photo under a random name, in the private bucket or the public one. Returns
- * its `image_path`, or null when the bytes are not a supported image.
+ * its `image_path`, or null when the file exceeds MAX_IMAGE_BYTES or is not a supported image.
  */
 export async function storePhoto(
   file: File,
   visibility: 'public' | 'private',
 ): Promise<string | null> {
+  if (file.size > MAX_IMAGE_BYTES) return null;
   const clean = await cleanImage(new Uint8Array(await file.arrayBuffer()));
   if (!clean) return null;
   const prefix = visibility === 'private' ? PRIVATE_PREFIX : 'entries/';
