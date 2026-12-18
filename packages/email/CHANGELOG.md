@@ -1,5 +1,11 @@
 # @aaronisms/email
 
+## 0.2.2
+
+### Patch Changes
+
+- f64443f: Patch remaining dependency security advisories via targeted dependency updates and scoped pnpm overrides.
+
 ## 0.2.1
 
 ### Patch Changes

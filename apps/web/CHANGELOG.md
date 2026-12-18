@@ -1,5 +1,25 @@
 # @aaronisms/web
 
+## 0.8.5
+
+### Patch Changes
+
+- f64443f: Patch remaining dependency security advisories via targeted dependency updates and scoped pnpm overrides.
+- 02bc8b4: Eliminate moderator email enumeration oracle on `/admin/login` by returning a uniform confirmation message for all post-rate-limit outcomes and enforcing a minimum response duration floor.
+- 9a4aeb3: Harden search and slug caching against DoS vectors:
+
+  - Materialize `entries.search_text` with a partial GIN trigram index on published entries and enforce `LIMIT 100` inside `public.search_entries`, removing the per-request full-table `CROSS JOIN LATERAL` + `string_agg` scan and bounding direct RPC responses.
+  - Eliminate per-slug `unstable_cache` amplification on 404 probes by resolving `getEntryBySlug` from the cached published/college lists and checking `getPublicSpeakers` before caching per-slug speaker pages in `getSpeakerPage`.
+
+- e2ca037: Add baseline HTTP security headers (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy`), with `Referrer-Policy: no-referrer` on token-bearing moderation and sign-in routes.
+- 8063a5e: Verify the Turnstile response hostname against `SITE_URL` and reject Turnstile test keys and SMTP transport in non-Vercel production environments.
+- Updated dependencies [f64443f]
+- Updated dependencies [9a4aeb3]
+- Updated dependencies [e2ca037]
+  - @aaronisms/email@0.2.2
+  - @aaronisms/db@0.5.2
+  - @aaronisms/ui@0.2.1
+
 ## 0.8.4
 
 ### Patch Changes

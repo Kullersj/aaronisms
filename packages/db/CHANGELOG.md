@@ -1,5 +1,16 @@
 # @aaronisms/db
 
+## 0.5.2
+
+### Patch Changes
+
+- 9a4aeb3: Harden search and slug caching against DoS vectors:
+
+  - Materialize `entries.search_text` with a partial GIN trigram index on published entries and enforce `LIMIT 100` inside `public.search_entries`, removing the per-request full-table `CROSS JOIN LATERAL` + `string_agg` scan and bounding direct RPC responses.
+  - Eliminate per-slug `unstable_cache` amplification on 404 probes by resolving `getEntryBySlug` from the cached published/college lists and checking `getPublicSpeakers` before caching per-slug speaker pages in `getSpeakerPage`.
+
+- e2ca037: Add baseline HTTP security headers (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy`), with `Referrer-Policy: no-referrer` on token-bearing moderation and sign-in routes.
+
 ## 0.5.1
 
 ### Patch Changes

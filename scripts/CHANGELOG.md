@@ -1,5 +1,14 @@
 # @aaronisms/scripts
 
+## 0.2.7
+
+### Patch Changes
+
+- f64443f: Patch remaining dependency security advisories via targeted dependency updates and scoped pnpm overrides.
+- Updated dependencies [9a4aeb3]
+- Updated dependencies [e2ca037]
+  - @aaronisms/db@0.5.2
+
 ## 0.2.6
 
 ### Patch Changes
