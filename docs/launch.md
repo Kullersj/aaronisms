@@ -19,17 +19,18 @@ Set these for **Production**: `SITE_URL` (the public origin, `https://www.aaroni
 
 Set copies for **Preview** with Cloudflare's test keys (`1x0000000000000000000000000000000AA` and `1x00000000000000000000AA`), so previews can submit without real Turnstile, and with the preview's own `SITE_URL` if you want working moderation links there.
 
+Deploying to **Production** automatically activates the daily `supabase-keepalive` Vercel Schedule (using `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, with no extra secrets). Open the project's **Schedules** tab in Vercel and click **Run Schedule** once to confirm it succeeds.
+
 ## 4. GitHub secrets
 
-Settings, Secrets and variables, Actions. Both workflows skip with a warning until their secrets exist (a manual run fails, so a missing secret is obvious). See [Keep-alive and backups](../README.md#keep-alive-and-backups).
+Settings, Secrets and variables, Actions. The backup workflow skips with a warning until its secrets exist (a manual run fails, so a missing secret is obvious). See [Keep-alive and backups](../README.md#keep-alive-and-backups).
 
-- `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the publishable key, or the legacy anon key; never a secret or service role key) for the keep-alive.
 - `SUPABASE_DB_URL` for the daily backup (use the Session pooler string, since GitHub runners have no IPv6).
 - `BACKUP_PASSPHRASE`, a long random passphrase of at least 32 characters that encrypts the backup (the job fails without it; the repository is public, so its artifacts are downloadable). Keep a copy outside GitHub, in a password manager: without it the backups cannot be read.
 
-Run each workflow once from the Actions tab (Run workflow) to confirm it is green.
+Run the `Database backup` workflow once from the Actions tab (Run workflow) to confirm it is green.
 
-GitHub disables scheduled workflows in a public repository after 60 days without repository activity. Watch for the "scheduled workflow disabled" email and re-enable them from the Actions tab (any push also resets the timer), or the keep-alive and backups stop silently.
+GitHub disables scheduled workflows in a public repository after 60 days without repository activity. Watch for the "scheduled workflow disabled" email and re-enable it from the Actions tab (any push also resets the timer), or backups stop silently.
 
 ## 5. Import and verify
 

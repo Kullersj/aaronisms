@@ -1,5 +1,11 @@
 # @aaronisms/web
 
+## 0.8.4
+
+### Patch Changes
+
+- d78d70f: Replace the GitHub Actions Supabase keep-alive workflow with a daily private Vercel Schedule (`supabase-keepalive`).
+
 ## 0.8.3
 
 ### Patch Changes

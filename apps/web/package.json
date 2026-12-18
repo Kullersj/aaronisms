@@ -1,6 +1,6 @@
 {
   "name": "@aaronisms/web",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -19,6 +19,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "catalog:",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/schedules": "^0.1.0",
     "@vercel/speed-insights": "^2.0.0",
     "lucide-react": "catalog:",
     "next": "catalog:",
