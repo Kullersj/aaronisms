@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "entries": {
                   Row: {
-                    "created_at": string,"decision_note": string | null,"era": Database["public"]['Enums']["entry_era"],"id": string,"image_alt": string | null,"image_path": string | null,"no_preview": boolean,"published_at": string | null,"reviewed_by_email": string | null,"said_on": string | null,"search": unknown,"slug": string,"status": Database["public"]['Enums']["entry_status"],"submitted_by": string | null,"submitter_ip": unknown
+                    "created_at": string,"decision_note": string | null,"era": Database["public"]['Enums']["entry_era"],"id": string,"image_alt": string | null,"image_path": string | null,"no_preview": boolean,"published_at": string | null,"reviewed_by_email": string | null,"said_on": string | null,"search": unknown,"search_text": string | null,"slug": string,"status": Database["public"]['Enums']["entry_status"],"submitted_by": string | null,"submitter_ip": unknown
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"decision_note"?: string | null,"era"?: Database["public"]['Enums']["entry_era"],"id"?: string,"image_alt"?: string | null,"image_path"?: string | null,"no_preview"?: boolean,"published_at"?: string | null,"reviewed_by_email"?: string | null,"said_on"?: string | null,"search"?: unknown,"slug": string,"status"?: Database["public"]['Enums']["entry_status"],"submitted_by"?: string | null,"submitter_ip"?: unknown
+                    "created_at"?: string,"decision_note"?: string | null,"era"?: Database["public"]['Enums']["entry_era"],"id"?: string,"image_alt"?: string | null,"image_path"?: string | null,"no_preview"?: boolean,"published_at"?: string | null,"reviewed_by_email"?: string | null,"said_on"?: string | null,"search"?: unknown,"search_text"?: string | null,"slug": string,"status"?: Database["public"]['Enums']["entry_status"],"submitted_by"?: string | null,"submitter_ip"?: unknown
                   }
                   Update: {
-                    "created_at"?: string,"decision_note"?: string | null,"era"?: Database["public"]['Enums']["entry_era"],"id"?: string,"image_alt"?: string | null,"image_path"?: string | null,"no_preview"?: boolean,"published_at"?: string | null,"reviewed_by_email"?: string | null,"said_on"?: string | null,"search"?: unknown,"slug"?: string,"status"?: Database["public"]['Enums']["entry_status"],"submitted_by"?: string | null,"submitter_ip"?: unknown
+                    "created_at"?: string,"decision_note"?: string | null,"era"?: Database["public"]['Enums']["entry_era"],"id"?: string,"image_alt"?: string | null,"image_path"?: string | null,"no_preview"?: boolean,"published_at"?: string | null,"reviewed_by_email"?: string | null,"said_on"?: string | null,"search"?: unknown,"search_text"?: string | null,"slug"?: string,"status"?: Database["public"]['Enums']["entry_status"],"submitted_by"?: string | null,"submitter_ip"?: unknown
                   }
                   Relationships: [
                     
