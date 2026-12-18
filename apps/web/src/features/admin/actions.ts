@@ -15,17 +15,22 @@ import { checkRateLimit, getClientIp, RATE_LIMITS } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { movePhoto, removePhoto, storePhoto } from '@/lib/supabase/photos';
 import { createSessionClient } from '@/lib/supabase/session';
-import { adminMessageUrl, signInRateLimitMessage } from './messages';
+import { withMinimumDuration } from '@/lib/timing';
+import { adminMessageUrl } from './messages';
 import { adminEntrySchema } from './schema';
 
 export type LoginState = { message: string } | null;
 export type SaveResult = { ok: true } | { ok: false; message: string };
 
 const STALE_MESSAGE = 'This entry was changed by someone else; reload and try again.';
+const MAGIC_LINK_SENT_MESSAGE =
+  'If that address can sign in, a link is on its way. Check your email.';
+const MIN_LOGIN_DURATION_MS = 300;
 
 /**
- * Emails a magic link, but only to a moderator (an address in MODERATOR_EMAILS). The reply is the
- * same for everyone so the form does not reveal who the moderators are.
+ * Emails a magic link, but only to a moderator (an address in MODERATOR_EMAILS). After the
+ * per-IP rate limit, every address gets the same confirmation and waits at least a minimum
+ * duration so neither the message nor response timing reveals who the moderators are.
  */
 export async function requestMagicLink(
   _previous: LoginState,
@@ -36,25 +41,35 @@ export async function requestMagicLink(
   if (!(await checkRateLimit(RATE_LIMITS.login, getClientIp(await headers())))) {
     return { message: 'Too many attempts. Please try again later.' };
   }
-  if (env.isModerator(email)) {
-    // Sign-up is off, so a moderator's account is created here, with the service role.
-    const created = await createAdminClient().auth.admin.createUser({ email, email_confirm: true });
-    if (created.error && created.error.code !== 'email_exists') {
-      console.error('Could not create the moderator account', created.error);
-      return { message: 'We could not send the link. Please try again.' };
+  await withMinimumDuration(MIN_LOGIN_DURATION_MS, async () => {
+    if (!env.isModerator(email)) return;
+    try {
+      // Sign-up is off, so a moderator's account is created here, with the service role.
+      const created = await createAdminClient().auth.admin.createUser({
+        email,
+        email_confirm: true,
+      });
+      if (created.error && created.error.code !== 'email_exists') {
+        console.error('Could not create the moderator account', created.error);
+        return;
+      }
+      const supabase = await createSessionClient();
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: `${env.siteUrl}/auth/callback`, shouldCreateUser: false },
+      });
+      if (error?.code === 'over_email_send_rate_limit') {
+        console.warn('Supabase rate-limited magic-link email', error);
+        return;
+      }
+      if (error) {
+        console.error('Could not send magic-link email', error);
+      }
+    } catch (error) {
+      console.error('Could not send magic-link email', error);
     }
-    const supabase = await createSessionClient();
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: `${env.siteUrl}/auth/callback`, shouldCreateUser: false },
-    });
-    // Supabase limits how often it sends auth email; say how long to wait rather than just "later".
-    if (error?.code === 'over_email_send_rate_limit') {
-      return { message: signInRateLimitMessage(error.message) };
-    }
-    if (error) return { message: 'We could not send the link. Please try again.' };
-  }
-  return { message: 'If that address can sign in, a link is on its way. Check your email.' };
+  });
+  return { message: MAGIC_LINK_SENT_MESSAGE };
 }
 
 /**

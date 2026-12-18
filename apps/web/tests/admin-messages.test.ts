@@ -1,24 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { signInRateLimitMessage } from '@/features/admin/messages';
+import { ADMIN_MESSAGES, adminMessage, adminMessageUrl } from '@/features/admin/messages';
 
-describe('signInRateLimitMessage', () => {
-  it('passes on the wait Supabase reports', () => {
-    expect(
-      signInRateLimitMessage('For security purposes, you can only request this after 17 seconds.'),
-    ).toBe(
-      'A sign-in link was just sent to that address. Check your email, or wait 17 seconds to request another.',
+describe('adminMessage', () => {
+  it('returns the message for a known code', () => {
+    expect(adminMessage('entry-deleted')).toBe(ADMIN_MESSAGES['entry-deleted']);
+  });
+
+  it('uses the first element when given an array', () => {
+    expect(adminMessage(['speaker-renamed', 'entry-deleted'])).toBe(
+      ADMIN_MESSAGES['speaker-renamed'],
     );
   });
 
-  it('uses the singular for one second', () => {
-    expect(signInRateLimitMessage('you can only request this after 1 second.')).toContain(
-      'wait 1 second to',
-    );
+  it('returns undefined for unknown or prototype property codes', () => {
+    expect(adminMessage(undefined)).toBeUndefined();
+    expect(adminMessage('not-a-code')).toBeUndefined();
+    expect(adminMessage('toString')).toBeUndefined();
   });
+});
 
-  it('falls back when no wait is given (the project-wide hourly limit)', () => {
-    expect(signInRateLimitMessage('Email rate limit exceeded')).toBe(
-      'Too many sign-in emails were sent recently. Please try again in a few minutes.',
-    );
+describe('adminMessageUrl', () => {
+  it('appends the message code query parameter', () => {
+    expect(adminMessageUrl('/admin', 'already-decided')).toBe('/admin?message=already-decided');
   });
 });
