@@ -95,4 +95,15 @@ export async function fetchSpeakerPage(slug: string): Promise<SpeakerPage | null
   return { speaker: { ...speaker, lineCount }, entries };
 }
 
-export const getSpeakerPage = unstable_cache(fetchSpeakerPage, ['speakers', 'page'], cacheOptions);
+const getCachedSpeakerPage = unstable_cache(fetchSpeakerPage, ['speakers', 'page'], cacheOptions);
+
+/**
+ * One speaker with every published entry they have a line in, or null when the speaker does not
+ * exist or has nothing published. Checks the cached public speaker list first so probing unknown
+ * slugs cannot allocate per-slug cache entries or hit the database.
+ */
+export async function getSpeakerPage(slug: string): Promise<SpeakerPage | null> {
+  const speakers = await getPublicSpeakers();
+  if (!speakers.some((speaker) => speaker.slug === slug)) return null;
+  return getCachedSpeakerPage(slug);
+}

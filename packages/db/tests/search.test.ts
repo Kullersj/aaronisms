@@ -77,4 +77,34 @@ describe('search_entries', () => {
     expect(await search(q)).toEqual(expect.arrayContaining([`${PREFIX}-both`, `${PREFIX}-gourd`]));
     expect((await anon.rpc('search_entries', { q: 'x '.repeat(5000) })).error).toBeNull();
   });
+
+  it('caps results at 100 rows inside the database function', async () => {
+    const bulkPrefix = `${PREFIX}-cap`;
+    const token = 'srchcapword';
+    const count = 105;
+    const bulkIds = Array.from({ length: count }, () => crypto.randomUUID());
+
+    try {
+      const bulkEntries = bulkIds.map((id, i) => ({
+        id,
+        slug: `${bulkPrefix}-${i}`,
+        said_on: '2026-01-01',
+        status: 'published' as const,
+        published_at: '2026-01-02T00:00:00Z',
+      }));
+      expect((await admin.from('entries').insert(bulkEntries)).error).toBeNull();
+      const bulkLines = bulkIds.map((id, i) => ({
+        entry_id: id,
+        position: 1,
+        text: `${token} entry number ${i}`,
+      }));
+      expect((await admin.from('entry_lines').insert(bulkLines)).error).toBeNull();
+
+      const { data, error } = await anon.rpc('search_entries', { q: token });
+      expect(error).toBeNull();
+      expect(data).toHaveLength(100);
+    } finally {
+      await admin.from('entries').delete().like('slug', `${bulkPrefix}-%`);
+    }
+  });
 });

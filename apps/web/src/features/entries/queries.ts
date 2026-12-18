@@ -56,12 +56,19 @@ export async function fetchEntryBySlug(slug: string): Promise<Entry | null> {
   return data ? toEntry(data satisfies EntryRow) : null;
 }
 
-/** One published entry by slug, or null when there is none. */
-export const getEntryBySlug = unstable_cache(
-  fetchEntryBySlug,
-  ['entries', 'by-slug'],
-  cacheOptions,
-);
+/**
+ * One published entry by slug, or null when there is none.
+ * Looks up from the already-cached published lists instead of caching per slug, so probing
+ * unknown slugs cannot create unbounded cache entries or extra database queries.
+ */
+export async function getEntryBySlug(slug: string): Promise<Entry | null> {
+  const [primary, fallback] = slug.startsWith('college-')
+    ? [getCollegeEntries, getPublishedEntries]
+    : [getPublishedEntries, getCollegeEntries];
+  const primaryMatch = (await primary()).find((entry) => entry.slug === slug);
+  if (primaryMatch) return primaryMatch;
+  return (await fallback()).find((entry) => entry.slug === slug) ?? null;
+}
 
 /** Published entries with the given ids, in the order of `ids`. Unknown or unpublished ids are skipped. */
 export async function fetchEntriesByIds(ids: string[]): Promise<Entry[]> {

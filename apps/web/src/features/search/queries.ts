@@ -4,7 +4,7 @@ import { fetchEntriesByIds } from '@/features/entries/queries';
 import { createAnonClient } from '@/lib/supabase/server';
 import { normalizeQuery } from './utils';
 
-/** Search results shown on one page. The database ranks; we keep the best of them. */
+/** Search results shown on one page. `search_entries` caps at 100 in Postgres; keep the same bound here. */
 export const MAX_RESULTS = 100;
 
 /**
