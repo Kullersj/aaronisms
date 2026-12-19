@@ -18,6 +18,7 @@ import { resolveSpeakerIds } from './speakers';
 export type SubmitResult = { ok: true } | { ok: false; message: string };
 
 const fail = (message: string): SubmitResult => ({ ok: false, message });
+const RATE_LIMIT_MESSAGE = 'Too many submissions from your network. Please try again later.';
 
 /** Reads the form payload: JSON fields plus the optional photo. */
 function parseSubmission(formData: FormData) {
@@ -62,18 +63,23 @@ async function saveSubmission(submission: NewSubmission, ip: string | null) {
 }
 
 /**
- * Accepts a public submission: honeypot, validation, Turnstile and a per-IP rate limit, then saves
- * it as `pending` with the service role and emails the moderators after the response is sent.
+ * Accepts a public submission: honeypot, pre-verification IP rate limit, validation, Turnstile,
+ * and a verified per-IP rate limit, then saves it as `pending` with the service role and emails
+ * the moderators after the response is sent.
  */
 export async function submitEntry(formData: FormData): Promise<SubmitResult> {
   // Bots fill the hidden field; pretend it worked so they learn nothing.
   if (formData.get(HONEYPOT_FIELD)) return { ok: true };
 
+  const ip = getClientIp(await headers());
+  if (!(await checkRateLimit(RATE_LIMITS.submitAttempt, ip))) {
+    return fail(RATE_LIMIT_MESSAGE);
+  }
+
   const parsed = parseSubmission(formData);
   if (!parsed.success) return fail('Please check the form and try again.');
 
   const env = getServerEnv();
-  const ip = getClientIp(await headers());
   const token = formData.get('turnstileToken');
   if (
     !(await verifyTurnstile(typeof token === 'string' ? token : null, env.turnstileSecretKey, ip, {
@@ -83,7 +89,7 @@ export async function submitEntry(formData: FormData): Promise<SubmitResult> {
     return fail('We could not verify you are human. Please try again.');
   }
   if (!(await checkRateLimit(RATE_LIMITS.submit, ip))) {
-    return fail('Too many submissions from your network. Please try again later.');
+    return fail(RATE_LIMIT_MESSAGE);
   }
 
   let saved;

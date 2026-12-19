@@ -7,10 +7,14 @@ export type RateLimitPolicy = { name: string; limit: number; windowSeconds: numb
 export const RATE_LIMITS = {
   /** New submissions per IP address. */
   submit: { name: 'submit', limit: 5, windowSeconds: 60 * 60 },
+  /** Pre-verification submission attempts per IP address (before parsing or Turnstile). */
+  submitAttempt: { name: 'submit-attempt', limit: 30, windowSeconds: 10 * 60 },
   /** Views and decisions on moderation links per IP address. */
   moderate: { name: 'moderate', limit: 120, windowSeconds: 10 * 60 },
   /** Magic-link requests per IP address. */
   login: { name: 'login', limit: 10, windowSeconds: 60 * 60 },
+  /** Auth callback and OTP verification attempts per IP address. */
+  authConfirm: { name: 'auth-confirm', limit: 20, windowSeconds: 10 * 60 },
 } satisfies Record<string, RateLimitPolicy>;
 
 /**

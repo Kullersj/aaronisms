@@ -138,7 +138,15 @@ export function SubmitForm({ speakers, turnstileSiteKey }: SubmitFormProps) {
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="submittedBy">Your name (optional)</Label>
-          <Input id="submittedBy" autoComplete="name" {...register('submittedBy')} />
+          <Input
+            id="submittedBy"
+            autoComplete="name"
+            aria-describedby="submittedBy-hint"
+            {...register('submittedBy')}
+          />
+          <p id="submittedBy-hint" className="text-muted-foreground text-sm">
+            Matching a speaker&apos;s name credits them on the public leaderboard.
+          </p>
           <FieldError message={errors.submittedBy?.message} />
         </div>
 

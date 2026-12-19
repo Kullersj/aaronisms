@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildContentSecurityPolicy,
   buildSecurityHeaders,
+  HSTS_HEADER_VALUE,
   LOCAL_SUPABASE_URL,
   resolveSupabaseOrigins,
   ROBOTS_HEADER_VALUE,
@@ -130,8 +131,17 @@ describe('buildSecurityHeaders', () => {
     expect(globalHeaders['X-Content-Type-Options']).toBe('nosniff');
     expect(globalHeaders['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
     expect(globalHeaders['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=()');
+    expect(globalHeaders['Strict-Transport-Security']).toBe(HSTS_HEADER_VALUE);
     expect(globalHeaders['Content-Security-Policy']).toContain("frame-ancestors 'none'");
     expect(globalHeaders['Content-Security-Policy']).toContain('https://demo-project.supabase.co');
+  });
+
+  it('emits Strict-Transport-Security only in production', () => {
+    const prodHeaders = headerMap(buildSecurityHeaders({ isProduction: true }), '/:path*');
+    const devHeaders = headerMap(buildSecurityHeaders({ isProduction: false }), '/:path*');
+
+    expect(prodHeaders['Strict-Transport-Security']).toBe('max-age=63072000; includeSubDomains');
+    expect(devHeaders['Strict-Transport-Security']).toBeUndefined();
   });
 
   it('overrides Referrer-Policy to no-referrer on token-bearing moderation and auth routes', () => {
