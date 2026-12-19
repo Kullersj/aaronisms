@@ -234,6 +234,17 @@ export async function checkRls({ url, anonKey, allowNonAnonKey }: CheckOptions) 
   for (const [name, args] of Object.entries({
     create_submission: { p_entry_id: 'x', p_said_on: 'x', p_lines: 'x', p_tokens: 'x' },
     apply_entry_edits: { p_entry_id: 'x', p_lines: 'x' },
+    save_entry_as_admin: {
+      p_entry_id: 'x',
+      p_expected_status: 'x',
+      p_admin_email: 'x',
+      p_status: 'x',
+      p_image_path: 'x',
+      p_image_alt: 'x',
+      p_submitted_by: 'x',
+      p_lines: 'x',
+      p_said_on: 'x',
+    },
     merge_speakers: { p_from: 'x', p_into: 'x' },
     delete_entry: { p_entry_id: 'x', p_admin_email: 'x' },
     decide_entry: {

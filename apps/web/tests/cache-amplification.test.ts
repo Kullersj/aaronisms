@@ -139,9 +139,6 @@ vi.mock('@/lib/supabase/server', () => ({
           data: [
             {
               speaker_id: SPEAKER.id,
-              entry_count: 2,
-              line_count: 2,
-              submitted_count: 0,
               points: 22,
             },
           ],

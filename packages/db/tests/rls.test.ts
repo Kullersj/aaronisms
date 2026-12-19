@@ -101,9 +101,7 @@ describe('row-level security (anon)', () => {
     expect(error).toBeNull();
     // One published entry with one line, submitted under their name: 10 + 1 + 25. The pending and
     // rejected entries, which they also spoke in and submitted, are not counted.
-    expect(data).toEqual([
-      { speaker_id: ids.speaker, entry_count: 1, line_count: 1, submitted_count: 1, points: 36 },
-    ]);
+    expect(data).toEqual([{ speaker_id: ids.speaker, points: 36 }]);
   });
 
   it('cannot read private entry columns', async () => {

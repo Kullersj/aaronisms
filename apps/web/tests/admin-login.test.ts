@@ -6,6 +6,11 @@ const state = {
   createUserThrow: null as Error | null,
   otpError: null as { code?: string; message: string } | null,
   otpThrow: null as Error | null,
+  verifyOtpResult: {
+    data: { user: { email: 'first@example.com' } as { email?: string } | null },
+    error: null as { message: string } | null,
+  },
+  isMagicLink: true,
 };
 
 const createUser = vi.fn(async () => {
@@ -18,18 +23,21 @@ const signInWithOtp = vi.fn(async () => {
   return { data: {}, error: state.otpError };
 });
 
+const verifyOtp = vi.fn(async () => state.verifyOtpResult);
+const signOutLocal = vi.fn(async () => ({ error: null }));
+const redirect = vi.fn();
 const checkRateLimit = vi.fn(async () => state.rateLimitAllowed);
 
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.10' }),
 }));
-vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
+vi.mock('next/navigation', () => ({ redirect }));
 vi.mock('@/features/entries/queries', () => ({ expireEntries: vi.fn() }));
 vi.mock('@/features/moderation/decisions', () => ({ decideAsAdmin: vi.fn() }));
 vi.mock('@/features/moderation/queries', () => ({ getEntryForReview: vi.fn() }));
 vi.mock('@/features/submissions/speakers', () => ({ resolveSpeakerIds: vi.fn() }));
 vi.mock('@/lib/auth', () => ({
-  isMagicLinkSession: vi.fn(),
+  isMagicLinkSession: vi.fn(async () => state.isMagicLink),
   requireAdmin: vi.fn(),
 }));
 vi.mock('@/lib/rate-limit', () => ({
@@ -44,11 +52,11 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 vi.mock('@/lib/supabase/session', () => ({
   createSessionClient: async () => ({
-    auth: { signInWithOtp },
+    auth: { signInWithOtp, verifyOtp, signOut: signOutLocal },
   }),
 }));
 
-const { requestMagicLink } = await import('@/features/admin/actions');
+const { confirmSignIn, requestMagicLink } = await import('@/features/admin/actions');
 
 const GENERIC_CONFIRMATION = {
   message: 'If that address can sign in, a link is on its way. Check your email.',
@@ -73,8 +81,16 @@ beforeEach(() => {
   state.createUserThrow = null;
   state.otpError = null;
   state.otpThrow = null;
+  state.verifyOtpResult = {
+    data: { user: { email: 'first@example.com' } },
+    error: null,
+  };
+  state.isMagicLink = true;
   createUser.mockClear();
   signInWithOtp.mockClear();
+  verifyOtp.mockClear();
+  signOutLocal.mockClear();
+  redirect.mockClear();
   checkRateLimit.mockClear();
 });
 
@@ -167,5 +183,67 @@ describe('requestMagicLink', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toBe(true);
     expect(await pending).toEqual(GENERIC_CONFIRMATION);
+  });
+});
+
+function confirmForm(tokenHash: string, type = 'magiclink'): FormData {
+  const data = new FormData();
+  data.set('token_hash', tokenHash);
+  data.set('type', type);
+  return data;
+}
+
+describe('confirmSignIn', () => {
+  it('enforces the per-IP rate limit before verifying the token', async () => {
+    state.rateLimitAllowed = false;
+
+    await confirmSignIn(confirmForm('pkce_valid_token_hash_123'));
+
+    expect(checkRateLimit).toHaveBeenCalledWith(
+      { name: 'auth-confirm', limit: 20, windowSeconds: 600 },
+      '203.0.113.10',
+    );
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith('/admin/login?error=link');
+  });
+
+  it('rejects missing, overlong, or non-printable token hashes without calling verifyOtp', async () => {
+    const invalidInputs = [
+      confirmForm(''),
+      confirmForm('a'.repeat(257)),
+      confirmForm('token with spaces'),
+      confirmForm('token\nwith\nnewlines'),
+      confirmForm('token-with-unicode-é'),
+      confirmForm('valid_token', 'recovery'),
+    ];
+
+    for (const data of invalidInputs) {
+      redirect.mockClear();
+      await confirmSignIn(data);
+      expect(redirect).toHaveBeenCalledWith('/admin/login?error=link');
+    }
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('verifies a well-formed token and signs in an allowed moderator', async () => {
+    await confirmSignIn(confirmForm('pkce_valid_token_hash_123', 'email'));
+
+    expect(verifyOtp).toHaveBeenCalledWith({
+      token_hash: 'pkce_valid_token_hash_123',
+      type: 'email',
+    });
+    expect(redirect).toHaveBeenCalledWith('/admin');
+  });
+
+  it('signs out and redirects non-moderators to forbidden', async () => {
+    state.verifyOtpResult = {
+      data: { user: { email: 'outsider@example.com' } },
+      error: null,
+    };
+
+    await confirmSignIn(confirmForm('pkce_valid_token_hash_123'));
+
+    expect(signOutLocal).toHaveBeenCalledWith({ scope: 'local' });
+    expect(redirect).toHaveBeenCalledWith('/admin/login?error=forbidden');
   });
 });

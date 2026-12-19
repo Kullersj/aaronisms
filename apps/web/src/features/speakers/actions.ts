@@ -42,7 +42,10 @@ export async function mergeSpeakers(formData: FormData): Promise<void> {
   await requireAdmin();
   const from = field(formData, 'speakerId');
   const into = field(formData, 'into');
-  if (!into || from === into) back('merge-target-missing');
+  if (!z.uuid().safeParse(from).success) return back('speaker-missing');
+  if (!into || from === into || !z.uuid().safeParse(into).success) {
+    return back('merge-target-missing');
+  }
 
   const { error } = await createAdminClient().rpc('merge_speakers', { p_from: from, p_into: into });
   if (error) throw new Error(`Could not merge the speakers: ${error.message}`);

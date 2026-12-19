@@ -254,6 +254,96 @@ describe('moderation functions', () => {
     expect(unchanged.data?.slug).toBe('2031-08-09-1');
   });
 
+  it('saves admin edits atomically and refuses stale or missing entries', async () => {
+    const { id, tokens } = await submit({ day: '2031-10-01', text: 'Initial' });
+
+    const missing = await admin.rpc('save_entry_as_admin', {
+      p_entry_id: crypto.randomUUID(),
+      p_expected_status: 'pending',
+      p_admin_email: 'first@example.com',
+      p_status: 'pending',
+      p_image_path: '',
+      p_image_alt: '',
+      p_submitted_by: '',
+      p_lines: lines('Nope'),
+      p_said_on: '2031-10-02',
+    });
+    expect(missing.error).toBeNull();
+    expect(missing.data).toBe('not_found');
+
+    // Pending save updates metadata and lines, but never changes status from pending.
+    const savedPending = await admin.rpc('save_entry_as_admin', {
+      p_entry_id: id,
+      p_expected_status: 'pending',
+      p_admin_email: 'first@example.com',
+      p_status: 'published',
+      p_image_path: `private/${PREFIX}.png`,
+      p_image_alt: 'Alt text',
+      p_submitted_by: `${PREFIX} edited`,
+      p_lines: lines('Updated while pending'),
+      p_said_on: '2031-10-02',
+    });
+    expect(savedPending.error).toBeNull();
+    expect(savedPending.data).toBe('saved');
+    const afterPending = await admin
+      .from('entries')
+      .select('status, slug, image_path, image_alt, submitted_by')
+      .eq('id', id)
+      .single();
+    expect(afterPending.data).toEqual({
+      status: 'pending',
+      slug: '2031-10-02-1',
+      image_path: `private/${PREFIX}.png`,
+      image_alt: 'Alt text',
+      submitted_by: `${PREFIX} edited`,
+    });
+
+    // Someone else approves it; a stale form expecting pending must not overwrite anything.
+    await decide(tokens['first@example.com'], 'approve');
+    const stale = await admin.rpc('save_entry_as_admin', {
+      p_entry_id: id,
+      p_expected_status: 'pending',
+      p_admin_email: 'second@example.com',
+      p_status: 'pending',
+      p_image_path: '',
+      p_image_alt: 'Stale alt',
+      p_submitted_by: `${PREFIX} stale`,
+      p_lines: lines('Stale line'),
+      p_said_on: '2031-10-03',
+    });
+    expect(stale.error).toBeNull();
+    expect(stale.data).toBe('stale');
+    expect((await admin.from('entry_lines').select('text').eq('entry_id', id)).data).toEqual([
+      { text: 'Updated while pending' },
+    ]);
+
+    // A fresh admin save on a decided entry updates status and clears blank optional fields.
+    const rejected = await admin.rpc('save_entry_as_admin', {
+      p_entry_id: id,
+      p_expected_status: 'published',
+      p_admin_email: 'second@example.com',
+      p_status: 'rejected',
+      p_image_path: '',
+      p_image_alt: '',
+      p_submitted_by: `${PREFIX} kept`,
+      p_lines: lines('Moved to rejected'),
+    });
+    expect(rejected.error).toBeNull();
+    expect(rejected.data).toBe('saved');
+    const afterReject = await admin
+      .from('entries')
+      .select('status, published_at, reviewed_by_email, image_path, image_alt')
+      .eq('id', id)
+      .single();
+    expect(afterReject.data).toEqual({
+      status: 'rejected',
+      published_at: null,
+      reviewed_by_email: 'second@example.com',
+      image_path: null,
+      image_alt: null,
+    });
+  });
+
   it('keeps pending entries, even after edits, away from anon', async () => {
     const newcomer = crypto.randomUUID();
     await admin
@@ -358,6 +448,16 @@ describe('moderation functions', () => {
       anon.rpc('apply_entry_edits', {
         p_entry_id: crypto.randomUUID(),
         p_said_on: '2031-01-01',
+        p_lines: [],
+      }),
+      anon.rpc('save_entry_as_admin', {
+        p_entry_id: crypto.randomUUID(),
+        p_expected_status: 'pending',
+        p_admin_email: 'first@example.com',
+        p_status: 'pending',
+        p_image_path: '',
+        p_image_alt: '',
+        p_submitted_by: '',
         p_lines: [],
       }),
       anon.rpc('merge_speakers', { p_from: speakerId, p_into: speakerId }),
