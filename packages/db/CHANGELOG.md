@@ -1,5 +1,11 @@
 # @aaronisms/db
 
+## 0.5.3
+
+### Patch Changes
+
+- 0bd49d4: Harden database and moderation integrity: hide submission counts from `speaker_points`, add atomic `save_entry_as_admin` RPC with expected-status row locking, switch `consume_rate_limit` cleanup to probabilistic pruning, rate-limit and validate `confirmSignIn`, validate UUIDs across admin and speaker actions, and clean up staged moderation photos on error.
+
 ## 0.5.2
 
 ### Patch Changes

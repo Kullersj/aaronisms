@@ -1,5 +1,22 @@
 # @aaronisms/web
 
+## 0.8.6
+
+### Patch Changes
+
+- 4beba37: Rate-limit and validate `/auth/callback` authorization codes with `SITE_URL`-anchored redirects, enforce pre-Turnstile submission attempt throttling with leaderboard attribution disclosure on the submit form, and emit `Strict-Transport-Security` in production.
+- 0bd49d4: Harden database and moderation integrity: hide submission counts from `speaker_points`, add atomic `save_entry_as_admin` RPC with expected-status row locking, switch `consume_rate_limit` cleanup to probabilistic pruning, rate-limit and validate `confirmSignIn`, validate UUIDs across admin and speaker actions, and clean up staged moderation photos on error.
+- 871cce2: Harden media uploads, OG image caching, and public entry paging:
+
+  - Re-encode GIF uploads through Sharp (stripping comments, XMP blocks, and trailing polyglot bytes), cap GIF frame count at 200, scale oversized GIF frames, and enforce the 5 MB image size limit inside `storePhoto()`.
+  - Restrict `next/image` `remotePatterns` to `/storage/v1/object/public/aaronism-images/**`.
+  - Add CDN `Cache-Control` headers (`public, s-maxage=3600, stale-while-revalidate=86400`) to published entry OG image responses while leaving 404 responses uncached.
+  - Page `fetchEntries()` in deterministic 1,000-row chunks so public feeds and `getEntryBySlug()` never silently truncate past PostgREST's 1,000-row cap.
+
+- Updated dependencies [0bd49d4]
+  - @aaronisms/db@0.5.3
+  - @aaronisms/email@0.2.2
+
 ## 0.8.5
 
 ### Patch Changes
