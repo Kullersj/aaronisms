@@ -10,6 +10,8 @@ export const alt = 'An Aaronism';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
+const OG_CACHE_CONTROL = 'public, s-maxage=3600, stale-while-revalidate=86400';
+
 type ImageProps = { params: Promise<{ slug: string }> };
 
 /**
@@ -20,9 +22,10 @@ export default async function Image({ params }: ImageProps) {
   const { slug } = await params;
   const entry = isSlug(slug) ? await getEntryBySlug(slug) : null;
   if (!entry) return new Response('Not found', { status: 404 });
-  if (entry.noPreview) return new ImageResponse(<SiteCard />, size);
+  const options = { ...size, headers: { 'Cache-Control': OG_CACHE_CONTROL } };
+  if (entry.noPreview) return new ImageResponse(<SiteCard />, options);
 
   const { lines, truncated } = ogContent(entry);
   const date = entry.saidOn ? formatEntryDate(entry.saidOn) : 'The College Years';
-  return new ImageResponse(<QuoteCard date={date} lines={lines} truncated={truncated} />, size);
+  return new ImageResponse(<QuoteCard date={date} lines={lines} truncated={truncated} />, options);
 }

@@ -19,7 +19,7 @@ function imageRemotePatterns() {
         protocol: url.protocol === 'http:' ? 'http' : 'https',
         hostname: url.hostname,
         port: url.port,
-        pathname: '/storage/v1/object/public/**',
+        pathname: '/storage/v1/object/public/aaronism-images/**',
       });
     } catch {
       // An invalid URL is reported at request time by getPublicEnv().

@@ -1,6 +1,7 @@
 import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_IMAGE_BYTES } from '@aaronisms/db/schemas';
 import { imageBucket, isPrivateImage } from '@/lib/supabase/storage';
 
 const stored: { bucket: string; path: string; bytes: Uint8Array; contentType: string }[] = [];
@@ -22,6 +23,31 @@ const { storePhoto } = await import('@/lib/supabase/photos');
 
 const file = (bytes: Uint8Array | Buffer, name = 'p.jpg') =>
   new File([new Uint8Array(bytes)], name);
+
+async function makeAnimatedGif(width: number, height: number, pages: number): Promise<Buffer> {
+  const raw = Buffer.alloc(width * height * pages * 4);
+  for (let p = 0; p < pages; p++) {
+    const start = p * width * height * 4;
+    for (let i = 0; i < width * height; i++) {
+      raw[start + i * 4] = (p * 37) % 256;
+      raw[start + i * 4 + 1] = (p * 83) % 256;
+      raw[start + i * 4 + 2] = (p * 131) % 256;
+      raw[start + i * 4 + 3] = 255;
+    }
+  }
+  return sharp(raw, {
+    raw: { width, height: height * pages, channels: 4, pageHeight: height },
+  })
+    .gif({ delay: Array(pages).fill(50), loop: 0 })
+    .toBuffer();
+}
+
+function gifHeaderEnd(gif: Buffer): number {
+  const packed = gif[10] ?? 0;
+  const hasGct = (packed & 0x80) !== 0;
+  const gctSize = hasGct ? 3 * (1 << ((packed & 0x07) + 1)) : 0;
+  return 13 + gctSize;
+}
 
 beforeEach(() => {
   stored.length = 0;
@@ -88,6 +114,77 @@ describe('storePhoto', () => {
     huge.writeUInt32BE(9000, 20);
     huge.writeUInt32BE(crc32(huge.subarray(12, 29)), 29);
     expect(await storePhoto(file(huge, 'big.png'), 'private')).toBeNull();
+    expect(stored).toEqual([]);
+  });
+
+  it('re-encodes animated GIFs, strips comments, XMP and trailing polyglot bytes, and preserves frames', async () => {
+    // 20 frames of 100x200 => stacked height 4000 > MAX_SIDE, per-frame height 200 <= MAX_SIDE.
+    // Re-encoding must keep all 20 frames without squishing per-frame dimensions.
+    const baseGif = await makeAnimatedGif(100, 200, 20);
+    const commentPayload = Buffer.from('SECRET_GIF_COMMENT');
+    const commentBlock = Buffer.concat([
+      Buffer.from([0x21, 0xfe, commentPayload.length]),
+      commentPayload,
+      Buffer.from([0x00]),
+    ]);
+    const xmpPayload = Buffer.from('<x:xmpmeta>SECRET_XMP_DATA</x:xmpmeta>');
+    const xmpBlock = Buffer.concat([
+      Buffer.from([0x21, 0xff, 0x0b]),
+      Buffer.from('XMP DataXMP'),
+      Buffer.from([xmpPayload.length]),
+      xmpPayload,
+      Buffer.from([0x00]),
+    ]);
+    const headerEnd = gifHeaderEnd(baseGif);
+    const tainted = Buffer.concat([
+      baseGif.subarray(0, headerEnd),
+      commentBlock,
+      xmpBlock,
+      baseGif.subarray(headerEnd),
+      Buffer.from('<script>alert(1)</script>POLYGLOT_TAIL'),
+    ]);
+
+    expect(tainted.includes('SECRET_GIF_COMMENT')).toBe(true);
+    expect(tainted.includes('SECRET_XMP_DATA')).toBe(true);
+    expect(tainted.includes('POLYGLOT_TAIL')).toBe(true);
+
+    const path = await storePhoto(file(tainted, 'anim.gif'), 'private');
+    expect(path).toMatch(/^private\/[0-9a-f-]{36}\.gif$/);
+    const [object] = stored;
+    expect(object?.contentType).toBe('image/gif');
+
+    const cleaned = Buffer.from(object!.bytes);
+    expect(cleaned.includes('SECRET_GIF_COMMENT')).toBe(false);
+    expect(cleaned.includes('SECRET_XMP_DATA')).toBe(false);
+    expect(cleaned.includes('POLYGLOT_TAIL')).toBe(false);
+
+    const meta = await sharp(cleaned, { animated: true }).metadata();
+    expect(meta.format).toBe('gif');
+    expect(meta.pages).toBe(20);
+    expect(meta.width).toBe(100);
+    expect(meta.pageHeight).toBe(200);
+  });
+
+  it('scales down oversized animated GIF frames while preserving animation', async () => {
+    const oversized = await makeAnimatedGif(3000, 1000, 2);
+    const path = await storePhoto(file(oversized, 'wide.gif'), 'public');
+    expect(path).toMatch(/^entries\/[0-9a-f-]{36}\.gif$/);
+    const meta = await sharp(stored[0]?.bytes, { animated: true }).metadata();
+    expect(meta.pages).toBe(2);
+    expect(meta.width).toBe(2400);
+    expect(meta.pageHeight).toBe(800);
+  });
+
+  it('refuses animated GIFs that exceed the frame limit', async () => {
+    const tooManyFrames = await makeAnimatedGif(2, 2, 201);
+    expect(await storePhoto(file(tooManyFrames, 'many.gif'), 'private')).toBeNull();
+    expect(stored).toEqual([]);
+  });
+
+  it('refuses files larger than MAX_IMAGE_BYTES and stores nothing', async () => {
+    const oversized = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    oversized.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(await storePhoto(file(oversized, 'huge.png'), 'private')).toBeNull();
     expect(stored).toEqual([]);
   });
 });

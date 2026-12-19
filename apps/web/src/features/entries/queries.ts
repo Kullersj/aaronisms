@@ -18,16 +18,27 @@ export const ENTRY_COLUMNS =
 
 const cacheOptions = { tags: [ENTRIES_TAG], revalidate: 3600 };
 
+/** Rows per request; PostgREST caps a response at `max_rows` (1000), so larger reads are paged. */
+const PAGE_SIZE = 1000;
+
 async function fetchEntries(era: 'modern' | 'college'): Promise<Entry[]> {
-  const { data, error } = await createAnonClient()
-    .from('entries')
-    .select(ENTRY_COLUMNS)
-    .eq('status', 'published')
-    .eq('era', era)
-    .order('said_on', { ascending: false, nullsFirst: false })
-    .order('slug', { ascending: true });
-  if (error) throw new Error(`Could not load entries: ${error.message}`);
-  return (data satisfies EntryRow[]).map(toEntry).sort(compareEntries);
+  const client = createAnonClient();
+  const rows: EntryRow[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await client
+      .from('entries')
+      .select(ENTRY_COLUMNS)
+      .eq('status', 'published')
+      .eq('era', era)
+      .order('said_on', { ascending: false, nullsFirst: false })
+      .order('slug', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(`Could not load entries: ${error.message}`);
+    rows.push(...(data satisfies EntryRow[]));
+    if (data.length < PAGE_SIZE) break;
+  }
+  return rows.map(toEntry).sort(compareEntries);
 }
 
 /** Published modern-era entries, newest first, with lines and speakers. */

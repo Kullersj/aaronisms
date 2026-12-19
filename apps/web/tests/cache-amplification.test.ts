@@ -96,6 +96,9 @@ vi.mock('@/lib/supabase/server', () => ({
           order() {
             return builder;
           },
+          range() {
+            return builder;
+          },
           async maybeSingle() {
             dbCalls.push({ table, op: 'maybeSingle', args: { ...filters } });
             if (table === 'speakers') {
