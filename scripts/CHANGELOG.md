@@ -1,5 +1,12 @@
 # @aaronisms/scripts
 
+## 0.2.9
+
+### Patch Changes
+
+- Updated dependencies [6e746aa]
+  - @aaronisms/db@0.5.4
+
 ## 0.2.8
 
 ### Patch Changes

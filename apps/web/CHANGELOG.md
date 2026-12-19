@@ -1,5 +1,13 @@
 # @aaronisms/web
 
+## 0.8.7
+
+### Patch Changes
+
+- Updated dependencies [6e746aa]
+  - @aaronisms/db@0.5.4
+  - @aaronisms/email@0.2.2
+
 ## 0.8.6
 
 ### Patch Changes
